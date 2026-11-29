@@ -15,7 +15,9 @@ def connect():
 
 
 def init_db():
+    """Tüm RainMemory tablolarını oluşturur ve eski veritabanlarını günceller."""
     with connect() as conn:
+        # Ana bildirim tablosu
         conn.execute("""
             CREATE TABLE IF NOT EXISTS flood_reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29,11 +31,91 @@ def init_db():
                 description TEXT,
                 image_path TEXT,
                 image_review TEXT DEFAULT 'Bekliyor',
+                status TEXT DEFAULT 'new',
+                verified_at TEXT,
+                verified_by TEXT,
                 created_at TEXT NOT NULL
             )
         """)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_location_date ON flood_reports(latitude, longitude, event_date)")
 
+        # Önceden oluşturulmuş flood_reports tablolarına eksik sütunları ekle.
+        existing_columns = {
+            row["name"] for row in
+            conn.execute("PRAGMA table_info(flood_reports)").fetchall()
+        }
+        migrations = {
+            "status": "TEXT DEFAULT 'new'",
+            "verified_at": "TEXT",
+            "verified_by": "TEXT",
+        }
+        for column, definition in migrations.items():
+            if column not in existing_columns:
+                conn.execute(
+                    f"ALTER TABLE flood_reports ADD COLUMN {column} {definition}"
+                )
+
+        # Öncelikli / yoğun yağış bölgeleri
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS hotspot_zones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                center_lat REAL NOT NULL,
+                center_lon REAL NOT NULL,
+                zone_name TEXT,
+                report_count INTEGER DEFAULT 0,
+                first_event_date TEXT,
+                last_event_date TEXT,
+                avg_severity TEXT,
+                priority_score REAL DEFAULT 0,
+                status TEXT DEFAULT 'active',
+                created_at TEXT,
+                updated_at TEXT
+            )
+        """)
+
+        # Bildirim doğrulama geçmişi
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS verification_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                verified_by TEXT,
+                verification_note TEXT,
+                previous_status TEXT,
+                verified_at TEXT NOT NULL,
+                FOREIGN KEY (report_id) REFERENCES flood_reports(id)
+            )
+        """)
+
+        # Altyapı / iyileştirme faaliyetleri
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS improvement_actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                hotspot_id INTEGER,
+                location_name TEXT NOT NULL,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                action_type TEXT NOT NULL,
+                action_date TEXT NOT NULL,
+                description TEXT,
+                cost_estimate REAL,
+                before_event_count INTEGER,
+                after_event_count INTEGER,
+                success_rate REAL,
+                status TEXT DEFAULT 'planned',
+                created_at TEXT,
+                updated_at TEXT,
+                FOREIGN KEY (hotspot_id) REFERENCES hotspot_zones(id)
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_location_date
+            ON flood_reports(latitude, longitude, event_date)
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_verification_report
+            ON verification_history(report_id, verified_at)
+        """)
 
 def add_report(report):
     with connect() as conn:
