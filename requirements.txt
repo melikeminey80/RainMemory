@@ -6,3 +6,4 @@ streamlit-folium>=0.24
 Pillow>=10.0
 scikit-learn>=1.4
 fpdf2>=2.7
+plotly>=5.0
