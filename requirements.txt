@@ -1,0 +1,8 @@
+streamlit>=1.40
+pandas>=2.2
+requests>=2.31
+folium>=0.17
+streamlit-folium>=0.24
+Pillow>=10.0
+scikit-learn>=1.4
+fpdf2>=2.7
